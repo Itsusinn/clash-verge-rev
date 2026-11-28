@@ -3,6 +3,10 @@ name: Development Test
 on:
   workflow_dispatch:
     inputs:
+      clash_rs_version:
+        description: 'Publish all four ClashRS installers (e.g. 2.6.0-rc.1)'
+        required: false
+        type: string
       run_windows:
         description: '运行 Windows'
         required: false
@@ -36,7 +40,16 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  clash-rs-release:
+    if: inputs.clash_rs_version != '' && github.ref == 'refs/heads/clash-rs'
+    uses: ./.github/workflows/clash-rs-release.yml
+    permissions:
+      contents: write
+    with:
+      version: ${{ inputs.clash_rs_version }}
+
   dev:
+    if: inputs.clash_rs_version == ''
     strategy:
       fail-fast: false
       matrix:

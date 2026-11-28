@@ -1,0 +1,139 @@
+name: ClashRS prerelease
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CLASH_RS_REV: 318212e4149af833d05afca94fc8528e939f3e54
+  VERSION: ${{ inputs.version }}
+  CARGO_INCREMENTAL: 0
+  HUSKY: 0
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundle: nsis
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            bundle: nsis
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            bundle: dmg
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            bundle: deb
+    runs-on: ${{ matrix.os }}
+    env:
+      TARGET: ${{ matrix.target }}
+      BUNDLE: ${{ matrix.bundle }}
+    steps:
+      - run: '[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]'
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: ibigbug/clash-rs
+          ref: ${{ env.CLASH_RS_REV }}
+          path: .clashrs-build
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26.13.1'
+          cache: pnpm
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libclang-dev protobuf-compiler
+      - name: Prepare Verge resources
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run prebuild "$TARGET"
+          pnpm release-version "$VERSION"
+      - name: Compile compatible ClashRS
+        working-directory: .clashrs-build
+        env:
+          AWS_LC_SYS_PREBUILT_NASM: 1
+          CLASH_GIT_SHA: ${{ env.CLASH_RS_REV }}
+          CLASH_GIT_REF: refs/heads/fix/verge-compat
+        run: |
+          test "$(git rev-parse HEAD)" = "$CLASH_GIT_SHA"
+          rustup toolchain install 1.99.1 --profile minimal --target "$TARGET"
+          export RUSTFLAGS="--cfg tokio_unstable"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            RUSTFLAGS+=" -Z unstable-options -C linker-features=+lld"
+          fi
+          cargo +1.99.1 build --release --locked -p clash-rs --target "$TARGET" -F naive-static,naive-download
+          suffix=""
+          if [[ "$RUNNER_OS" == Windows ]]; then suffix=".exe"; fi
+          install -m 755 "target/$TARGET/release/clash-rs$suffix" "../src-tauri/sidecar/clash-rs-$TARGET$suffix"
+          cp LICENSE ../src-tauri/resources/ClashRS-LICENSE.txt
+          cargo +1.99.1 clean
+      - name: Build installer with ClashRS
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const platform = {win32: 'windows', darwin: 'macos', linux: 'linux'}[process.platform];
+          const bundle = name => JSON.parse(fs.readFileSync('src-tauri/tauri' + name + '.conf.json')).bundle;
+          const binaries = bundle('.' + platform).externalBin ?? bundle('').externalBin;
+          fs.writeFileSync('src-tauri/clash-rs-bundle.json', JSON.stringify({
+            bundle: {externalBin: [...binaries, 'sidecar/clash-rs'], createUpdaterArtifacts: false}
+          }));
+          JS
+          rustup toolchain install 1.100.0 --profile minimal --target "$TARGET"
+          pnpm exec tauri build --target "$TARGET" --bundles "$BUNDLE" --config src-tauri/clash-rs-bundle.json
+      - name: Verify bundled core and stage installer
+        run: bash scripts/verify-clash-rs-bundle.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer-${{ matrix.target }}
+          path: release-assets/*
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: installer-*
+          merge-multiple: true
+          path: release-assets
+      - name: Publish verified installers
+        working-directory: release-assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          windows=( *.exe ); macos=( *.dmg ); linux=( *.deb )
+          [[ ${#windows[@]} == 2 && ${#macos[@]} == 1 && ${#linux[@]} == 1 ]]
+          sha256sum -- "${windows[@]}" "${macos[@]}" "${linux[@]}" > SHA256SUMS
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          This build includes [ClashRS](https://github.com/ibigbug/clash-rs/commit/$CLASH_RS_REV) alongside the standard Mihomo cores.
+
+          安装后关闭 TUN，在「设置 → Clash 设置 → Clash 内核」选择 ClashRS。后续请从本仓库的 Releases 下载此分支的新版本。
+          EOF
+          gh release create "clash-rs-v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title "Clash Verge Rev $VERSION (ClashRS)" \
+            --notes-file "$RUNNER_TEMP/notes.md" -- ./*

@@ -82,7 +82,7 @@ Supports Windows (x64/x86), Linux (x64/arm64) and macOS 11+ (intel/apple).
 
 - 基于性能强劲的 Rust 和 Tauri 2 框架
 - 内置[Clash.Meta(mihomo)](https://github.com/MetaCubeX/mihomo)内核，并支持切换 `Alpha` 版本内核。
-- 支持以 Sidecar 模式试用本地 ClashRS。将同架构的 `clash-rs`（Windows 为 `clash-rs.exe`）放在 Verge 主程序旁，关闭 TUN 后，在「设置 → Clash 设置 → Clash 内核」选择 ClashRS。Windows 版本需要支持通过 `LISTEN_NAMEDPIPE_SDDL` 设置控制器管道权限。ClashRS 需手动更新，配置和代理协议以该内核支持的范围为准。
+- [ClashRS 预发布安装包](https://github.com/Itsusinn/clash-verge-rev/releases)内置兼容内核。安装后关闭 TUN，在「设置 → Clash 设置 → Clash 内核」选择 ClashRS，即可使用 Sidecar 模式。手动更换内核时，将同架构的 `clash-rs`（Windows 为 `clash-rs.exe`）放在 Verge 主程序旁。Windows 内核需支持通过 `LISTEN_NAMEDPIPE_SDDL` 设置管道权限。
 - ClashRS 支持在界面切换统一延迟、刷新代理和规则提供者。实验接入使用 Verge 随附的 GeoData。界面内更新 GeoData 和编辑 Mihomo 格式的端口转发需要切换到 Mihomo。ClashRS 配置可通过 `listeners` 定义原生隧道入站。
 - 在限制普通进程绑定低位端口的 Linux 环境中，开启 DNS 覆写时可将监听地址设为 `127.0.0.1:15353`，并让 DNS 客户端使用同一端口。
 - 简洁美观的用户界面，支持自定义主题颜色、代理组/托盘图标以及 `CSS Injection`。
