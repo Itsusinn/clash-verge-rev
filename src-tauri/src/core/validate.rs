@@ -362,6 +362,11 @@ impl CoreConfigValidator {
         let command = app_handle.shell().sidecar(clash_core.as_str()).map_err(|error| {
             anyhow::anyhow!("failed to build validation command for core {clash_core:?}: {error:#}")
         })?;
+        let command = if clash_core.as_str() == crate::config::IVerge::CLASH_RS {
+            command.arg("--compatibility")
+        } else {
+            command
+        };
         let command = command.args(["-t", "-d", app_dir_str, "-f", config_path]);
         let output = command.output().await.map_err(|error| {
             anyhow::anyhow!(

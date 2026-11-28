@@ -210,6 +210,7 @@ impl Config {
 
     pub(crate) async fn runtime_config_yaml() -> Result<std::sync::Arc<std::string::String>> {
         let runtime = Self::runtime().await;
+        let clash_rs = Self::verge().await.latest_arc().uses_clash_rs();
         AsyncHandler::spawn_blocking(move || {
             let runtime_lastest = runtime.latest_arc();
             let runtime_data = runtime.data_arc();
@@ -219,14 +220,19 @@ impl Config {
                 .or_else(|| runtime_data.config.as_ref())
                 .ok_or_else(|| anyhow!("failed to generate runtime config, might need to restart application"))?;
             let mut hasher = std::collections::hash_map::DefaultHasher::new();
-            std::hash::Hash::hash(config, &mut hasher);
+            std::hash::Hash::hash(&(config, clash_rs), &mut hasher);
             let key = std::hash::Hasher::finish(&hasher);
             if let Some((cached_key, cached)) = RUNTIME_YAML_CACHE.lock().as_ref()
                 && *cached_key == key
             {
                 return Ok(std::sync::Arc::clone(cached));
             }
-            let yaml_str = std::sync::Arc::new(serde_yaml_ng::to_string(config)?);
+            let yaml = if clash_rs {
+                serde_yaml_ng::to_string(&clash_rs_runtime_config(config)?)?
+            } else {
+                serde_yaml_ng::to_string(config)?
+            };
+            let yaml_str = std::sync::Arc::new(yaml);
             *RUNTIME_YAML_CACHE.lock() = Some((key, std::sync::Arc::clone(&yaml_str)));
             Ok(yaml_str)
         })
@@ -249,7 +255,10 @@ impl Config {
         let (mut config, exists_keys, logs, dns_override) = enhance::enhance(profiles).await?;
 
         resolve_provider_path_conflicts(&mut config, &dirs::app_home_dir()?)?;
-        sanitize_tunnels_proxy(&mut config);
+        // ClashRS resolves tunnel routes against provider nodes as well as static names.
+        if !Self::verge().await.latest_arc().uses_clash_rs() {
+            sanitize_tunnels_proxy(&mut config);
+        }
         // Apply only to generated core config so the saved choice survives the next launch.
         if let Some(port) = MixedPort::session_fallback() {
             config.insert(MIXED_PORT_KEY.into(), port.into());
@@ -318,6 +327,27 @@ impl Config {
     }
 }
 
+fn clash_rs_runtime_config(config: &Mapping) -> Result<Mapping> {
+    anyhow::ensure!(
+        config
+            .get("tun")
+            .and_then(|tun| tun.get("enable"))
+            .and_then(Value::as_bool)
+            != Some(true),
+        "Turn off TUN mode before using the ClashRS sidecar"
+    );
+    let mut config = config.clone();
+    // The cores use incompatible cache.db formats under -d. Verge restores profile selections itself.
+    let profile = config
+        .entry("profile".into())
+        .or_insert_with(|| Value::Mapping(Mapping::new()));
+    let profile = profile
+        .as_mapping_mut()
+        .ok_or_else(|| anyhow!("profile must be a mapping"))?;
+    profile.insert("store-selected".into(), Value::Bool(false));
+    Ok(config)
+}
+
 fn sanitize_tunnels_proxy(config: &mut Mapping) {
     if !config
         .get("tunnels")
@@ -378,5 +408,25 @@ fn collect_names(config: &Mapping, list_key: &str, out: &mut HashSet<String>) {
         {
             out.insert(n.into());
         }
+    }
+}
+
+#[cfg(test)]
+mod clash_rs_tests {
+    use super::*;
+
+    #[test]
+    fn protects_the_shared_mihomo_cache_in_the_clash_rs_runtime_only() -> Result<()> {
+        let profile: Mapping = serde_yaml_ng::from_str("profile: {store-selected: true, store-fake-ip: true}")?;
+        let runtime = clash_rs_runtime_config(&profile)?;
+        assert_eq!(profile["profile"]["store-selected"], Value::Bool(true));
+        assert_eq!(runtime["profile"]["store-selected"], Value::Bool(false));
+        assert_eq!(runtime["profile"]["store-fake-ip"], Value::Bool(true));
+        assert_eq!(
+            clash_rs_runtime_config(&Mapping::new())?["profile"]["store-selected"],
+            Value::Bool(false)
+        );
+        assert!(clash_rs_runtime_config(&serde_yaml_ng::from_str("tun: {enable: true}")?).is_err());
+        Ok(())
     }
 }

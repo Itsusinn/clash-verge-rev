@@ -12,10 +12,14 @@ import { showNotice } from '@/services/notice-service'
 import { ServiceMigrationDialog } from './service-migration-dialog'
 
 const store = vi.hoisted(() => ({
+  core: 'verge-mihomo',
   dispatch: vi.fn(),
   runState: null as RunState | null,
 }))
 
+vi.mock('@/hooks/use-verge', () => ({
+  useVerge: () => ({ verge: { clash_core: store.core } }),
+}))
 vi.mock('react', () => ({ useState: vi.fn() }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -37,11 +41,21 @@ vi.mock('@/services/notice-service', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
+  store.core = 'verge-mihomo'
   store.runState = null
   vi.mocked(useState)
     .mockReturnValueOnce([false, vi.fn()])
     .mockReturnValueOnce([false, vi.fn()])
     .mockReturnValueOnce([true, vi.fn()])
+})
+
+it('only prompts for an explicitly requested service action with ClashRS', () => {
+  store.core = 'clash-rs'
+  store.runState = { serviceNeedsAttention: true, mode: 'Sidecar' } as RunState
+  vi.mocked(useState).mockReset().mockReturnValue([false, vi.fn()])
+  expect(ServiceMigrationDialog().props.open).toBe(false)
+  store.runState.pendingAction = 'install'
+  expect(ServiceMigrationDialog().props.open).toBe(true)
 })
 
 it.each([

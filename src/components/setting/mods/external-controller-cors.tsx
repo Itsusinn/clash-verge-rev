@@ -6,8 +6,6 @@ import { useTranslation } from 'react-i18next'
 
 import { BaseDialog, Switch } from '@/components/base'
 import { useClash } from '@/hooks/use-clash'
-import { restartCore } from '@/services/cmds'
-import { mutate } from '@/services/mutate'
 import { showNotice } from '@/services/notice-service'
 
 import { useSettingDialog } from '../settings-search-context'
@@ -74,7 +72,7 @@ interface AllowOriginItem {
 export const HeaderConfiguration = forwardRef<ClashHeaderConfigingRef>(
   (props, ref) => {
     const { t } = useTranslation()
-    const { clash, mutateClash, patchClash } = useClash()
+    const { clash, patchClash } = useClash()
     const [open, setOpen] = useState(false)
 
     const lastKeyRef = useRef(0) // 用于生成唯一的key
@@ -138,11 +136,6 @@ export const HeaderConfiguration = forwardRef<ClashHeaderConfigingRef>(
             ),
           },
         })
-        await mutate(() => restartCore(), {
-          id: 'restart-core',
-          errorNotice: false,
-        })
-        await mutateClash()
       },
       {
         manual: true,

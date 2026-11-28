@@ -638,7 +638,7 @@ fn build_tray_menu(
     proxy_nodes_data: Option<Proxies>,
 ) -> Result<tauri::menu::Menu<Wry>> {
     let current_proxy_mode = options.mode.unwrap_or("");
-    let tun_mode_available = crate::core::runstate::RUN_STATE.state().tun_capable();
+    let tun_mode_available = !verge_settings.uses_clash_rs() && crate::core::runstate::RUN_STATE.state().tun_capable();
 
     let tray_proxy_groups_display_mode = verge_settings
         .tray_proxy_groups_display_mode

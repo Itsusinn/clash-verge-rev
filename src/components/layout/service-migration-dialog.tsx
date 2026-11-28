@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { BaseDialog } from '@/components/base'
+import { useVerge } from '@/hooks/use-verge'
 import {
   continueWithSidecar,
   installService,
@@ -22,10 +23,13 @@ export const ServiceMigrationDialog = () => {
   const [workflowIncomplete, setWorkflowIncomplete] = useState(false)
   const { readRunState } = useAppReads()
   const runState = useRunState()
+  const { verge } = useVerge()
   // Whether the service needs a decision is derived once, in Rust, and travels with the
   // snapshot; a failed refresh is treated as needing one, since we cannot tell otherwise.
   const needsDecision =
-    stateRefreshFailed || Boolean(runState?.serviceNeedsAttention)
+    stateRefreshFailed ||
+    (Boolean(runState?.serviceNeedsAttention) &&
+      (verge?.clash_core !== 'clash-rs' || Boolean(runState?.pendingAction)))
   // Treat refresh failures as unreachable; an absent Service still needs install after a failed Sidecar attempt.
   const remedy: 'install' | 'repair' | 'reinstall' =
     runState?.pendingAction === 'install'

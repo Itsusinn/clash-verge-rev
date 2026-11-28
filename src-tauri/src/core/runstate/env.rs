@@ -43,11 +43,13 @@ impl RunStateEnv for RealEnv {
                     clash_verge_service_ipc::MIN_REQUIRED_SERVICE_REVISION,
                 )
             }) {
-            let name = format!(
-                "{}{}",
-                crate::config::Config::verge().await.latest_arc().get_valid_clash_core(),
-                std::env::consts::EXE_SUFFIX
-            );
+            let config = crate::config::Config::verge().await.latest_arc();
+            let service_core = if config.uses_clash_rs() {
+                "verge-mihomo"
+            } else {
+                config.clash_core.as_deref().unwrap_or("verge-mihomo")
+            };
+            let name = format!("{service_core}{}", std::env::consts::EXE_SUFFIX);
             let requirements = [clash_verge_service_ipc::CoreRequirement { name, sha256: None }];
             let status = clash_verge_service_ipc::inspect_installation(&requirements).await?;
             status

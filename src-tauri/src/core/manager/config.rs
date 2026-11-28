@@ -24,6 +24,27 @@ use std::{
 use tauri_plugin_mihomo::Error as MihomoError;
 use tristr::alias::String;
 
+// A full ClashRS reload replaces listeners. Patch only when the entire generated
+// difference can be applied to the running core without rebuilding them.
+fn clash_rs_live_patch(previous: &IRuntime, next: &IRuntime) -> Option<serde_json::Value> {
+    let (previous, next) = (previous.config.as_ref()?, next.config.as_ref()?);
+    if previous.keys().any(|key| !next.contains_key(key)) {
+        return None;
+    }
+    let mut patch = serde_json::Map::new();
+    for (key, value) in next {
+        if previous.get(key) == Some(value) {
+            continue;
+        }
+        let name = key.as_str()?;
+        if !matches!(name, "log-level" | "unified-delay") || value.is_null() {
+            return None;
+        }
+        patch.insert(name.to_owned(), serde_json::to_value(value).ok()?);
+    }
+    (!patch.is_empty()).then_some(serde_json::Value::Object(patch))
+}
+
 /// A staging result separated from the policy that acts on it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum StageAttempt {
@@ -131,10 +152,10 @@ where
 }
 
 impl CoreManager {
-    pub(crate) fn claim_config_update(
-        &self,
-        _config_write: &tokio::sync::MutexGuard<'_, ()>,
-    ) -> Result<ConfigUpdateGuard<'_>> {
+    pub(crate) fn claim_config_update<'a>(
+        &'a self,
+        _config_write: &'a tokio::sync::MutexGuard<'_, ()>,
+    ) -> Result<ConfigUpdateGuard<'a>> {
         if !self.try_start_config_update() {
             anyhow::bail!("configuration update is already running");
         }
@@ -147,6 +168,25 @@ impl CoreManager {
         }
         self.set_last_update(Instant::now());
         Config::generate().await?;
+        let runtime = Config::runtime().await;
+        if Config::verge().await.latest_arc().uses_clash_rs()
+            && let Some(patch) = clash_rs_live_patch(&runtime.data_arc(), &runtime.latest_arc())
+        {
+            let _life = self.lifecycle_lock.lock().await;
+            if matches!(*self.get_running_mode(), RunningMode::Sidecar) {
+                Config::generate_file().await?;
+                match handle::Handle::mihomo().patch_base_config(&patch).await {
+                    Ok(()) => {
+                        runtime.apply();
+                        return Ok(());
+                    }
+                    Err(error @ MihomoError::FailedResponse(_)) => return Err(error.into()),
+                    // A transport failure can lose the reply after applying the patch.
+                    // Reconcile the generated config through the normal reload/restart path.
+                    Err(error) => logging!(warn, Type::Core, "Could not confirm live settings: {error}"),
+                }
+            }
+        }
         let outcome = self.validate_and_apply_draft().await?;
         if outcome.is_valid() {
             Ok(())
@@ -470,9 +510,35 @@ impl CoreManager {
 
 #[cfg(test)]
 mod tests {
-    use super::{ConfigApplication, StageAttempt, StageRequest, plan_config_application, stage_with_confirmation};
+    use super::{
+        ConfigApplication, IRuntime, StageAttempt, StageRequest, clash_rs_live_patch, plan_config_application,
+        stage_with_confirmation,
+    };
     use clash_verge_service_ipc::{StageRejection, StageRuntimeOutcome};
     use std::{cell::Cell, time::Duration};
+
+    #[test]
+    fn only_patch_live_settings_when_the_full_runtime_diff_is_supported() -> anyhow::Result<()> {
+        let runtime = |yaml| -> anyhow::Result<IRuntime> {
+            Ok(IRuntime {
+                config: Some(serde_yaml_ng::from_str(yaml)?),
+                ..IRuntime::default()
+            })
+        };
+        let old = runtime("log-level: info\nunified-delay: false")?;
+        let new = runtime("log-level: debug\nunified-delay: true")?;
+        assert_eq!(
+            clash_rs_live_patch(&old, &new),
+            Some(serde_json::json!({"log-level":"debug","unified-delay":true}))
+        );
+        assert_eq!(clash_rs_live_patch(&old, &old), None);
+        assert_eq!(clash_rs_live_patch(&old, &runtime("log-level: debug")?), None);
+        assert_eq!(
+            clash_rs_live_patch(&old, &runtime("log-level: debug\nunified-delay: true\nport: 80")?),
+            None
+        );
+        Ok(())
+    }
 
     #[test]
     fn a_ready_replacement_keeps_the_applied_runtime_when_proxy_restore_fails() -> anyhow::Result<()> {

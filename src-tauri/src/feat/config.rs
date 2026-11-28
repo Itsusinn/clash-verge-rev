@@ -9,7 +9,7 @@ pub async fn patch_clash(patch: &Mapping) -> Result<()> {
     super::executor::apply(
         &config_write,
         super::executor::Patch::Clash(patch),
-        super::effects::clash_effects(patch),
+        super::effects::clash_effects(patch, Config::verge().await.latest_arc().uses_clash_rs()),
     )
     .await
 }
@@ -38,6 +38,18 @@ pub(super) async fn apply_verge_patch_locked(
     patch: &IVerge,
     not_save_file: bool,
 ) -> Result<()> {
+    let current = Config::verge().await.latest_arc();
+    anyhow::ensure!(
+        patch
+            .clash_core
+            .as_ref()
+            .is_none_or(|core| core == &current.get_valid_clash_core()),
+        "Use change_clash_core to switch cores"
+    );
+    anyhow::ensure!(
+        patch.enable_tun_mode != Some(true) || !current.uses_clash_rs(),
+        "TUN mode is unavailable with the ClashRS sidecar"
+    );
     super::executor::apply(
         _config_write,
         super::executor::Patch::Verge {

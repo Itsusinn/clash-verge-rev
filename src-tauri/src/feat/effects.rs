@@ -130,13 +130,16 @@ verge_registry! {
     enable_external_controller => [RestartCore];
 }
 
-pub(super) fn clash_effects(patch: &serde_yaml_ng::Mapping) -> Effects {
+pub(super) fn clash_effects(patch: &serde_yaml_ng::Mapping, clash_rs: bool) -> Effects {
     use clash_verge_logging::{Type, logging};
     let mut effects = Effects::new();
     for key in patch.keys() {
         effects.extend(match key.as_str() {
             Some("secret" | "external-controller") => &[Effect::RestartCore][..],
-            Some("allow-lan") => &[Effect::ClashConfig][..],
+            Some("external-controller-cors") if !clash_rs => &[Effect::RestartCore][..],
+            Some("allow-lan" | "log-level" | "unified-delay" | "external-controller-cors") => {
+                &[Effect::ClashConfig][..]
+            }
             Some("mode") => &[Effect::ClashConfig, Effect::TrayMenu, Effect::TrayIcon][..],
             _ => {
                 logging!(
@@ -259,6 +262,15 @@ mod tests {
     }
 
     #[test]
+    fn clash_rs_reloads_log_level_and_controller_cors() {
+        let log = clash_mapping(&[("log-level", "debug")]);
+        let cors = clash_mapping(&[("external-controller-cors", "{}")]);
+        assert_eq!(clash_effects(&log, true), [Effect::ClashConfig].into());
+        assert_eq!(clash_effects(&cors, true), [Effect::ClashConfig].into());
+        assert_eq!(clash_effects(&cors, false), [Effect::RestartCore].into());
+    }
+
+    #[test]
     fn clash_keys_map_to_frozen_effects() {
         let cases: [(serde_yaml_ng::Mapping, &[Effect]); 7] = [
             (clash_mapping(&[]), &[Effect::ClashConfig]),
@@ -281,7 +293,7 @@ mod tests {
         ];
         for (patch, expected) in cases {
             assert_eq!(
-                clash_effects(&patch),
+                clash_effects(&patch, false),
                 expected.iter().copied().collect::<Effects>(),
                 "clash mapping drifted for {expected:?}"
             );
