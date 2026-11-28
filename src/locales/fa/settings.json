@@ -111,6 +111,7 @@
           "clashCore": "هسته Clash",
           "openUwpTool": "باز کردن ابزار UWP",
           "updateGeoData": "به‌روزرسانی GeoData",
+          "requiresMihomo": "با Mihomo و Mihomo Alpha در دسترس است.",
           "tunnels": {
             "title": "مدیریت تونل‌ها",
             "localAddr": "آدرس شنود محلی",

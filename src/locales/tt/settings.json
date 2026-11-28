@@ -111,6 +111,7 @@
           "clashCore": "Clash ядросы",
           "openUwpTool": "UWP инструментын ачу",
           "updateGeoData": "GeoData яңарту",
+          "requiresMihomo": "Mihomo һәм Mihomo Alpha белән эшли.",
           "tunnels": {
             "title": "Tunnel İdäräse",
             "localAddr": "Urınçı Adres",

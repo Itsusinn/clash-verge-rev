@@ -821,21 +821,50 @@ impl CoreManager {
 
     #[tracing::instrument(skip_all, level = "info", fields(core = %clash_core))]
     pub async fn change_core(&self, clash_core: &String) -> Result<()> {
-        if !IVerge::VALID_CLASH_CORES.contains(&clash_core.as_str()) {
+        if !IVerge::supports_core(clash_core.as_str()) {
             anyhow::bail!("invalid clash core: {clash_core}");
         }
+        let config_write = Config::try_lock_config_write()?;
+        let _update = self.claim_config_update(&config_write)?;
+        let verge = Config::verge().await;
+        let transaction = clash_verge_draft::DraftTransaction::begin(vec![&verge])?;
+        verge.edit_draft(|d| d.clash_core = Some(clash_core.clone()));
+        let yaml = Config::runtime_config_yaml().await?;
+        let outcome = crate::core::validate::CoreConfigValidator::global()
+            .validate_config_outcome_with(&yaml)
+            .await?;
+        anyhow::ensure!(outcome.is_valid(), "{outcome}");
 
-        Config::verge().await.edit_draft(|d| {
-            d.clash_core = Some(clash_core.to_owned());
-        });
-        Config::verge().await.apply();
-
-        let verge_data = Config::verge().await.latest_arc();
-        verge_data.save_file().await?;
-        self.update_config_checked().await
+        let was_running = !matches!(*self.get_running_mode(), RunningMode::NotRunning);
+        let result = async {
+            self.restart_core_during_config_update().await?;
+            verge.latest_arc().save_file().await
+        }
+        .await;
+        if let Err(error) = result {
+            transaction.rollback();
+            if was_running {
+                self.restart_core_during_config_update().await.map_err(|restore| {
+                    anyhow::anyhow!("core change failed: {error:#}; could not restore previous core: {restore:#}")
+                })?;
+            } else {
+                self.stop_core().await?;
+            }
+            return Err(error);
+        }
+        transaction.commit();
+        Ok(())
     }
 
     async fn prepare_startup(&self) -> StartupDecision {
+        if Config::verge().await.latest_arc().get_valid_clash_core().as_str() == IVerge::CLASH_RS {
+            let state = crate::core::runstate::RUN_STATE.state();
+            return if state.op_in_flight || state.pending.is_some() {
+                StartupDecision::Wait
+            } else {
+                StartupDecision::Sidecar
+            };
+        }
         #[cfg(target_os = "windows")]
         self.wait_for_service_if_needed().await;
 

@@ -14,8 +14,12 @@ import { ServiceMigrationDialog } from './service-migration-dialog'
 const store = vi.hoisted(() => ({
   dispatch: vi.fn(),
   runState: null as RunState | null,
+  core: 'verge-mihomo',
 }))
 
+vi.mock('@/hooks/use-verge', () => ({
+  useVerge: () => ({ verge: { clash_core: store.core } }),
+}))
 vi.mock('react', () => ({ useState: vi.fn() }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -38,11 +42,31 @@ vi.mock('@/services/notice-service', () => ({
 beforeEach(() => {
   vi.clearAllMocks()
   store.runState = null
+  store.core = 'verge-mihomo'
   vi.mocked(useState)
     .mockReturnValueOnce([false, vi.fn()])
     .mockReturnValueOnce([false, vi.fn()])
     .mockReturnValueOnce([true, vi.fn()])
 })
+
+it.each([
+  ['clash-rs', null, false],
+  ['clash-rs', 'install', true],
+  ['verge-mihomo', null, true],
+] as const)(
+  'handles service attention for %s with pending %s',
+  (core, pending, open) => {
+    store.core = core
+    store.runState = {
+      mode: 'Sidecar',
+      service: 'unavailable',
+      serviceNeedsAttention: true,
+      pendingAction: pending,
+    } as RunState
+    vi.mocked(useState).mockReset().mockReturnValue([false, vi.fn()])
+    expect(ServiceMigrationDialog().props.open).toBe(open)
+  },
+)
 
 it.each([
   { service: 'ready', mode: 'NotRunning' },

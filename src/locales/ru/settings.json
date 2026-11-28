@@ -111,6 +111,7 @@
           "clashCore": "Ядро Clash",
           "openUwpTool": "Открыть инструмент UWP",
           "updateGeoData": "Обновить GeoData",
+          "requiresMihomo": "Доступно с ядрами Mihomo и Mihomo Alpha.",
           "tunnels": {
             "title": "Управление туннелями",
             "localAddr": "Локальный адрес прослушивания",

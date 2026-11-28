@@ -6,10 +6,11 @@ use tokio::sync::MutexGuard;
 
 pub async fn patch_clash(patch: &Mapping) -> Result<()> {
     let config_write = Config::try_lock_config_write()?;
+    let core = Config::verge().await.latest_arc().get_valid_clash_core();
     super::executor::apply(
         &config_write,
         super::executor::Patch::Clash(patch),
-        super::effects::clash_effects(patch),
+        super::effects::clash_effects(patch, core.as_str()),
     )
     .await
 }

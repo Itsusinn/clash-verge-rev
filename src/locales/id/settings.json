@@ -111,6 +111,7 @@
           "clashCore": "Inti Clash",
           "openUwpTool": "Buka alat UWP",
           "updateGeoData": "Perbarui GeoData",
+          "requiresMihomo": "Tersedia dengan Mihomo dan Mihomo Alpha.",
           "tunnels": {
             "title": "Manajemen Terowongan",
             "localAddr": "Alamat Dengarkan Lokal",

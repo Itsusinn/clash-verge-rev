@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { BaseDialog } from '@/components/base'
+import { useVerge } from '@/hooks/use-verge'
 import {
   continueWithSidecar,
   installService,
@@ -22,6 +23,7 @@ export const ServiceMigrationDialog = () => {
   const [workflowIncomplete, setWorkflowIncomplete] = useState(false)
   const { readRunState } = useAppReads()
   const runState = useRunState()
+  const { verge } = useVerge()
   // Whether the service needs a decision is derived once, in Rust, and travels with the
   // snapshot; a failed refresh is treated as needing one, since we cannot tell otherwise.
   const needsDecision =
@@ -35,7 +37,10 @@ export const ServiceMigrationDialog = () => {
         : runState?.service === 'notInstalled'
           ? 'install'
           : 'reinstall'
-  const open = loading || workflowIncomplete || needsDecision
+  const serviceApplies =
+    verge?.clash_core !== 'clash-rs' || Boolean(runState?.pendingAction)
+  const open =
+    loading || workflowIncomplete || (serviceApplies && needsDecision)
   const checking =
     loading ||
     !runState ||

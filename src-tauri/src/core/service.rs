@@ -521,7 +521,7 @@ fn uninstall_service() -> Result<()> {
 
 fn install_service() -> Result<()> {
     let executable = current_exe()?;
-    let cores = crate::config::IVerge::VALID_CLASH_CORES
+    let cores = crate::config::IVerge::SERVICE_CORES
         .iter()
         .map(|core| {
             let name = format!("{core}{}", std::env::consts::EXE_SUFFIX);
@@ -607,6 +607,10 @@ async fn collect_service_runtime_bundle(config_file: &Path) -> Result<RuntimeBun
     let verge_config = Config::verge().await;
     let clash_core = verge_config.latest_arc().get_valid_clash_core();
     drop(verge_config);
+    anyhow::ensure!(
+        crate::config::IVerge::SERVICE_CORES.contains(&clash_core.as_str()),
+        "This core only supports Sidecar mode"
+    );
 
     let bin_ext = if cfg!(windows) { ".exe" } else { "" };
     let bin_path = service_core_path(&clash_core, bin_ext)?;

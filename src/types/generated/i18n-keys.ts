@@ -498,6 +498,7 @@ export const translationKeys = [
   'settings.sections.clash.form.fields.clashCore',
   'settings.sections.clash.form.fields.openUwpTool',
   'settings.sections.clash.form.fields.updateGeoData',
+  'settings.sections.clash.form.fields.requiresMihomo',
   'settings.sections.clash.form.fields.tunnels.title',
   'settings.sections.clash.form.fields.tunnels.localAddr',
   'settings.sections.clash.form.fields.tunnels.localPort',

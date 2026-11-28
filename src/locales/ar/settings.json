@@ -111,6 +111,7 @@
           "clashCore": "نواة Clash",
           "openUwpTool": "فتح أداة UWP",
           "updateGeoData": "تحديث البيانات الجغرافية",
+          "requiresMihomo": "متاح مع Mihomo وMihomo Alpha.",
           "tunnels": {
             "title": "إدارة الأنفاق",
             "localAddr": "عنوان الاستماع المحلي",

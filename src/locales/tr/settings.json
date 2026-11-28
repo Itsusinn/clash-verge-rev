@@ -111,6 +111,7 @@
           "clashCore": "Clash Çekirdeği",
           "openUwpTool": "UWP Aracını Aç",
           "updateGeoData": "GeoData'yı Güncelle",
+          "requiresMihomo": "Mihomo ve Mihomo Alpha ile kullanılabilir.",
           "tunnels": {
             "title": "Tünel Yönetimi",
             "localAddr": "Yerel Dinleme Adresi",

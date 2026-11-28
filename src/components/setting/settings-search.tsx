@@ -13,6 +13,7 @@ import {
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { useVerge } from '@/hooks/use-verge'
 import getSystem from '@/utils/get-system'
 
 import { searchSettings, type SettingEntry } from './settings-catalog'
@@ -34,6 +35,7 @@ export function SettingsSearch({
   ) => ReactNode
 }) {
   const { t } = useTranslation()
+  const { verge } = useVerge()
   const [registry] = useState(() => new Set<SearchDialog>())
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(0)
@@ -52,8 +54,11 @@ export function SettingsSearch({
         OS,
         (key) => t(key),
         (key) => t(key, { lng: 'en' }),
+      ).filter(
+        (entry) =>
+          verge?.clash_core !== 'clash-rs' || entry.dialog !== 'tunnels-viewer',
       ),
-    [query, t],
+    [query, t, verge?.clash_core],
   )
   const searching = !!query.trim()
   const scroller = () =>

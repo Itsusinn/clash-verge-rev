@@ -37,6 +37,24 @@ static CONFIG_WRITE_LOCK: Mutex<()> = Mutex::const_new(());
 static RUNTIME_YAML_CACHE: parking_lot::Mutex<Option<(u64, std::sync::Arc<std::string::String>)>> =
     parking_lot::Mutex::new(None);
 
+fn validate_clash_rs_config(config: &Mapping) -> Result<()> {
+    anyhow::ensure!(
+        config
+            .get("tun")
+            .and_then(|tun| tun.get("enable"))
+            .and_then(Value::as_bool)
+            != Some(true),
+        "Turn off TUN mode before using the ClashRS sidecar"
+    );
+    anyhow::ensure!(
+        config
+            .get("tunnels")
+            .is_none_or(|v| v.is_null() || v.as_sequence().is_some_and(Vec::is_empty)),
+        "ClashRS requires tunnel inbounds under listeners. Use Mihomo for profiles with top-level tunnels."
+    );
+    Ok(())
+}
+
 impl Config {
     async fn global() -> &'static Self {
         static CONFIG: OnceCell<Config> = OnceCell::const_new();
@@ -210,6 +228,7 @@ impl Config {
 
     pub(crate) async fn runtime_config_yaml() -> Result<std::sync::Arc<std::string::String>> {
         let runtime = Self::runtime().await;
+        let clash_rs = Self::verge().await.latest_arc().clash_core.as_deref() == Some(IVerge::CLASH_RS);
         AsyncHandler::spawn_blocking(move || {
             let runtime_lastest = runtime.latest_arc();
             let runtime_data = runtime.data_arc();
@@ -218,6 +237,9 @@ impl Config {
                 .as_ref()
                 .or_else(|| runtime_data.config.as_ref())
                 .ok_or_else(|| anyhow!("failed to generate runtime config, might need to restart application"))?;
+            if clash_rs {
+                validate_clash_rs_config(config)?;
+            }
             let mut hasher = std::collections::hash_map::DefaultHasher::new();
             std::hash::Hash::hash(config, &mut hasher);
             let key = std::hash::Hasher::finish(&hasher);
@@ -378,5 +400,18 @@ fn collect_names(config: &Mapping, list_key: &str, out: &mut HashSet<String>) {
         {
             out.insert(n.into());
         }
+    }
+}
+
+#[cfg(test)]
+mod clash_rs_tests {
+    use super::*;
+
+    #[test]
+    fn checks_tun_and_tunnels() -> Result<()> {
+        assert!(validate_clash_rs_config(&serde_yaml_ng::from_str("tun: {enable: true}")?).is_err());
+        validate_clash_rs_config(&serde_yaml_ng::from_str("tunnels: []")?)?;
+        assert!(validate_clash_rs_config(&serde_yaml_ng::from_str("tunnels: [tcp/example]")?).is_err());
+        Ok(())
     }
 }

@@ -111,6 +111,7 @@
           "clashCore": "Núcleo de Clash",
           "openUwpTool": "Abrir herramienta UWP",
           "updateGeoData": "Actualizar GeoData",
+          "requiresMihomo": "Disponible con Mihomo y Mihomo Alpha.",
           "tunnels": {
             "title": "Gestión de Túneles",
             "localAddr": "Dirección de Escucha Local",

@@ -36,6 +36,7 @@ impl RunStateEnv for RealEnv {
             anyhow::bail!(reason);
         }
         let response = clash_verge_service_ipc::get_version().await?;
+        let selected = crate::config::Config::verge().await.latest_arc().get_valid_clash_core();
         let core = if response.code == 0
             && response.data.as_ref().is_some_and(|info| {
                 info.supports_client(
@@ -45,7 +46,11 @@ impl RunStateEnv for RealEnv {
             }) {
             let name = format!(
                 "{}{}",
-                crate::config::Config::verge().await.latest_arc().get_valid_clash_core(),
+                if selected.as_str() == crate::config::IVerge::CLASH_RS {
+                    "verge-mihomo"
+                } else {
+                    selected.as_str()
+                },
                 std::env::consts::EXE_SUFFIX
             );
             let requirements = [clash_verge_service_ipc::CoreRequirement { name, sha256: None }];

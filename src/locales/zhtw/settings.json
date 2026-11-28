@@ -111,6 +111,7 @@
           "clashCore": "Clash 內核",
           "openUwpTool": "UWP 工具",
           "updateGeoData": "更新 GeoData",
+          "requiresMihomo": "支援此功能的核心為 Mihomo 和 Mihomo Alpha。",
           "tunnels": {
             "title": "流量隧道管理",
             "localAddr": "本地監聽位址",

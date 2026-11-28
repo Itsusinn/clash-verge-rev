@@ -1315,6 +1315,7 @@ export interface TranslationResources {
               logLevel: string
               openUwpTool: string
               portConfig: string
+              requiresMihomo: string
               tunnels: {
                 actions: {
                   add: string

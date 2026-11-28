@@ -111,6 +111,7 @@
           "clashCore": "Clash 코어",
           "openUwpTool": "UWP 도구 열기",
           "updateGeoData": "GeoData 업데이트",
+          "requiresMihomo": "Mihomo 및 Mihomo Alpha에서 사용할 수 있습니다.",
           "tunnels": {
             "title": "터널 관리",
             "localAddr": "로컬 수신 주소",

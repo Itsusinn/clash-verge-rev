@@ -130,13 +130,17 @@ verge_registry! {
     enable_external_controller => [RestartCore];
 }
 
-pub(super) fn clash_effects(patch: &serde_yaml_ng::Mapping) -> Effects {
+pub(super) fn clash_effects(patch: &serde_yaml_ng::Mapping, core: &str) -> Effects {
     use clash_verge_logging::{Type, logging};
     let mut effects = Effects::new();
     for key in patch.keys() {
         effects.extend(match key.as_str() {
             Some("secret" | "external-controller") => &[Effect::RestartCore][..],
-            Some("allow-lan") => &[Effect::ClashConfig][..],
+            // ClashRS initializes its tracing filter when the process starts.
+            Some("log-level") if core == IVerge::CLASH_RS => &[Effect::RestartCore][..],
+            // Mihomo keeps the controller's CORS policy until the process restarts.
+            Some("external-controller-cors") if core != IVerge::CLASH_RS => &[Effect::RestartCore][..],
+            Some("allow-lan" | "log-level" | "external-controller-cors") => &[Effect::ClashConfig][..],
             Some("mode") => &[Effect::ClashConfig, Effect::TrayMenu, Effect::TrayIcon][..],
             _ => {
                 logging!(
@@ -259,6 +263,23 @@ mod tests {
     }
 
     #[test]
+    fn log_level_change_restarts_only_clash_rs() {
+        let patch = clash_mapping(&[("log-level", "debug")]);
+        assert_eq!(clash_effects(&patch, IVerge::CLASH_RS), [Effect::RestartCore].into());
+        assert_eq!(clash_effects(&patch, "verge-mihomo"), [Effect::ClashConfig].into());
+    }
+
+    #[test]
+    fn controller_cors_reload_depends_on_core() -> anyhow::Result<()> {
+        let patch = serde_yaml_ng::from_str("external-controller-cors: {allow-private-network: false}")?;
+        assert_eq!(clash_effects(&patch, IVerge::CLASH_RS), [Effect::ClashConfig].into());
+        for core in IVerge::SERVICE_CORES {
+            assert_eq!(clash_effects(&patch, core), [Effect::RestartCore].into());
+        }
+        Ok(())
+    }
+
+    #[test]
     fn clash_keys_map_to_frozen_effects() {
         let cases: [(serde_yaml_ng::Mapping, &[Effect]); 7] = [
             (clash_mapping(&[]), &[Effect::ClashConfig]),
@@ -281,7 +302,7 @@ mod tests {
         ];
         for (patch, expected) in cases {
             assert_eq!(
-                clash_effects(&patch),
+                clash_effects(&patch, "verge-mihomo"),
                 expected.iter().copied().collect::<Effects>(),
                 "clash mapping drifted for {expected:?}"
             );

@@ -44,6 +44,10 @@ const SettingClash = ({ onError }: Props) => {
 
   const { clash, version, mutateClash, patchClash } = useClash()
   const { verge, mutateVerge } = useVerge()
+  const isClashRs = verge?.clash_core === 'clash-rs'
+  const mihomoRequirement = isClashRs
+    ? t('settings.sections.clash.form.fields.requiresMihomo')
+    : undefined
   const { current: currentProfile } = useProfiles()
   const dnsEnabled = currentProfile
     ? (verge?.profile_dns_settings?.[currentProfile.uid!]?.enabled ??
@@ -159,7 +163,7 @@ const SettingClash = ({ onError }: Props) => {
         </Typography>
       </BaseDialog>
       <HeaderConfiguration ref={corsRef} />
-      <TunnelsViewer ref={tunnelRef} />
+      {!isClashRs && <TunnelsViewer ref={tunnelRef} />}
       <SettingItem
         data-setting-target="settings.sections.clash.form.fields.allowLan"
         label={t('settings.sections.clash.form.fields.allowLan')}
@@ -361,14 +365,16 @@ const SettingClash = ({ onError }: Props) => {
 
       <SettingItem
         data-setting-target="settings.sections.clash.form.fields.updateGeoData"
-        onClick={onUpdateGeo}
+        onClick={isClashRs ? undefined : onUpdateGeo}
+        secondary={mihomoRequirement}
         label={t('settings.sections.clash.form.fields.updateGeoData')}
       />
 
       <SettingItem
         data-setting-target="settings.sections.clash.form.fields.tunnels.title"
         label={t('settings.sections.clash.form.fields.tunnels.title')}
-        onClick={() => tunnelRef.current?.open()}
+        onClick={isClashRs ? undefined : () => tunnelRef.current?.open()}
+        secondary={mihomoRequirement}
       />
     </SettingList>
   )
