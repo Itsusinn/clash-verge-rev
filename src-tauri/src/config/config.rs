@@ -228,7 +228,10 @@ impl Config {
                 return Ok(std::sync::Arc::clone(cached));
             }
             let yaml = if clash_rs {
-                serde_yaml_ng::to_string(&clash_rs_runtime_config(config)?)?
+                serde_yaml_ng::to_string(&clash_rs_runtime_config(
+                    config,
+                    crate::core::runstate::RUN_STATE.state().clash_rs_tun_capable(),
+                )?)?
             } else {
                 serde_yaml_ng::to_string(config)?
             };
@@ -327,14 +330,15 @@ impl Config {
     }
 }
 
-fn clash_rs_runtime_config(config: &Mapping) -> Result<Mapping> {
+fn clash_rs_runtime_config(config: &Mapping, tun_capable: bool) -> Result<Mapping> {
     anyhow::ensure!(
-        config
-            .get("tun")
-            .and_then(|tun| tun.get("enable"))
-            .and_then(Value::as_bool)
-            != Some(true),
-        "Turn off TUN mode before using the ClashRS sidecar"
+        tun_capable
+            || config
+                .get("tun")
+                .and_then(|tun| tun.get("enable"))
+                .and_then(Value::as_bool)
+                != Some(true),
+        "ClashRS TUN requires running Verge as administrator on Windows"
     );
     let mut config = config.clone();
     // The cores use incompatible cache.db formats under -d. Verge restores profile selections itself.
@@ -418,15 +422,17 @@ mod clash_rs_tests {
     #[test]
     fn protects_the_shared_mihomo_cache_in_the_clash_rs_runtime_only() -> Result<()> {
         let profile: Mapping = serde_yaml_ng::from_str("profile: {store-selected: true, store-fake-ip: true}")?;
-        let runtime = clash_rs_runtime_config(&profile)?;
+        let runtime = clash_rs_runtime_config(&profile, false)?;
         assert_eq!(profile["profile"]["store-selected"], Value::Bool(true));
         assert_eq!(runtime["profile"]["store-selected"], Value::Bool(false));
         assert_eq!(runtime["profile"]["store-fake-ip"], Value::Bool(true));
         assert_eq!(
-            clash_rs_runtime_config(&Mapping::new())?["profile"]["store-selected"],
+            clash_rs_runtime_config(&Mapping::new(), false)?["profile"]["store-selected"],
             Value::Bool(false)
         );
-        assert!(clash_rs_runtime_config(&serde_yaml_ng::from_str("tun: {enable: true}")?).is_err());
+        let tun: Mapping = serde_yaml_ng::from_str("tun: {enable: true, auto-route: true}")?;
+        assert!(clash_rs_runtime_config(&tun, false).is_err());
+        assert_eq!(clash_rs_runtime_config(&tun, true)?["tun"], tun["tun"]);
         Ok(())
     }
 }

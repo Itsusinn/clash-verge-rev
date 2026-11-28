@@ -486,6 +486,11 @@ impl CoreManager {
             return Ok(());
         };
 
+        // ClashRS keeps the previous runtime when it rejects a configuration.
+        if matches!(err, MihomoError::FailedResponse(_)) && Config::verge().await.latest_arc().uses_clash_rs() {
+            return Err(err.into());
+        }
+
         logging!(
             warn,
             Type::Core,

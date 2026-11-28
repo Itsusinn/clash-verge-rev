@@ -728,7 +728,36 @@ const resolveUnSetDnsScript = () =>
     localPath: path.join(cwd, 'scripts/unset_dns.sh'),
   })
 
+// The ClashRS sidecar loads Wintun from its executable directory.
+async function resolveWintun() {
+  const archive = path.join(TEMP_DIR, 'wintun-0.14.1.zip')
+  const sha256 =
+    '07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51'
+  if (FORCE || (await calculateFileHash(archive)) !== sha256) {
+    await downloadFile(
+      'https://www.wintun.net/builds/wintun-0.14.1.zip',
+      archive,
+    )
+  }
+  const data = await fsp.readFile(archive)
+  if (createHash('sha256').update(data).digest('hex') !== sha256) {
+    throw new Error('Wintun archive SHA-256 mismatch')
+  }
+  const zip = new AdmZip(data)
+  const cpu = { x64: 'amd64', ia32: 'x86', arm64: 'arm64' }[arch]
+  await fsp.mkdir(SIDECAR_DIR, { recursive: true })
+  for (const [entry, file] of [
+    [`wintun/bin/${cpu}/wintun.dll`, 'wintun.dll'],
+    ['wintun/LICENSE.txt', 'wintun-LICENSE.txt'],
+  ]) {
+    const content = zip.readFile(entry)
+    if (!content) throw new Error(`Missing Wintun archive entry: ${entry}`)
+    await fsp.writeFile(path.join(SIDECAR_DIR, file), content)
+  }
+}
+
 const tasks = [
+  { name: 'wintun', func: resolveWintun, retry: 3, winOnly: true },
   {
     name: 'verge-mihomo-alpha',
     func: () =>

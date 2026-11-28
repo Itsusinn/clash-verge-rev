@@ -47,8 +47,10 @@ pub(super) async fn apply_verge_patch_locked(
         "Use change_clash_core to switch cores"
     );
     anyhow::ensure!(
-        patch.enable_tun_mode != Some(true) || !current.uses_clash_rs(),
-        "TUN mode is unavailable with the ClashRS sidecar"
+        patch.enable_tun_mode != Some(true)
+            || !current.uses_clash_rs()
+            || crate::core::runstate::RUN_STATE.state().clash_rs_tun_capable(),
+        "ClashRS TUN requires running Verge as administrator on Windows"
     );
     super::executor::apply(
         _config_write,

@@ -19,6 +19,7 @@ import { useSystemState } from '@/hooks/use-system-state'
 import { useVerge } from '@/hooks/use-verge'
 import { showNotice } from '@/services/notice-service'
 import { requestService } from '@/services/service-request'
+import getSystem from '@/utils/get-system'
 
 interface ProxySwitchProps {
   label?: string
@@ -133,13 +134,14 @@ const ProxyControlSwitches = ({
   noRightPadding = false,
 }: ProxySwitchProps) => {
   const { t } = useTranslation()
-  const { verge, mutateVerge, patchVerge } = useVerge()
+  const { verge, patchVerge } = useVerge()
   const { uninstallServiceAndStartSidecar } = useServiceUninstaller()
   const { indicator: systemProxyIndicator, toggleSystemProxy } =
     useSystemProxyState()
   const { runState, isTunModeAvailable, isLoading } = useSystemState()
   // Offer to uninstall only a service that is actually there and working.
-  const isServiceInstallReady = runState.serviceUsable
+  const isClashRs = verge?.clash_core === 'clash-rs'
+  const isServiceInstallReady = !isClashRs && runState.serviceUsable
 
   const sysproxyRef = useRef<DialogRef>(null)
   const tunRef = useRef<DialogRef>(null)
@@ -163,7 +165,6 @@ const ProxyControlSwitches = ({
       })
       return false
     }
-    mutateVerge((prev) => ({ ...prev, enable_tun_mode: value }))
     await patchVerge({ enable_tun_mode: value })
   }
 
@@ -196,7 +197,11 @@ const ProxyControlSwitches = ({
       {isTunMode && (
         <SwitchRow
           label={t('settings.sections.proxyControl.fields.tunMode')}
-          disabled={verge?.clash_core === 'clash-rs' && !enable_tun_mode}
+          disabled={
+            isClashRs &&
+            !(getSystem() === 'windows' && runState.isAdmin) &&
+            !enable_tun_mode
+          }
           active={(enable_tun_mode && isTunModeAvailable) || false}
           infoTitle={t('settings.sections.proxyControl.tooltips.tunMode')}
           onInfoClick={() => tunRef.current?.open()}
@@ -208,7 +213,9 @@ const ProxyControlSwitches = ({
               {!isTunModeAvailable && (
                 <TooltipIcon
                   title={t(
-                    'settings.sections.proxyControl.tooltips.tunUnavailable',
+                    isClashRs
+                      ? 'home.components.systemInfo.badges.adminMode'
+                      : 'settings.sections.proxyControl.tooltips.tunUnavailable',
                   )}
                   icon={WarningRounded}
                   sx={{ color: 'warning.main', ml: 1 }}

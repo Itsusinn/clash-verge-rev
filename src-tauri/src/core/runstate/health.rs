@@ -68,6 +68,11 @@ impl RunState {
         self.is_admin || self.service_usable()
     }
 
+    /// ClashRS always runs as a sidecar and inherits the Verge process token.
+    pub const fn clash_rs_tun_capable(&self) -> bool {
+        cfg!(windows) && self.is_admin
+    }
+
     /// In-flight, absent, and accepted-Sidecar states require no user decision.
     #[must_use]
     pub const fn service_needs_attention(&self) -> bool {
@@ -174,6 +179,15 @@ mod tests {
             is_admin,
             op_in_flight,
         }
+    }
+
+    #[test]
+    fn clash_rs_tun_uses_only_process_elevation() {
+        assert!(!state(ServiceHealth::Ready, false, false).clash_rs_tun_capable());
+        assert_eq!(
+            state(ServiceHealth::NotInstalled, true, false).clash_rs_tun_capable(),
+            cfg!(windows)
+        );
     }
 
     #[test]

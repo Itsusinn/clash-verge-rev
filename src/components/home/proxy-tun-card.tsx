@@ -172,15 +172,23 @@ export const ProxyTunCard: FC = () => {
       }
     } else {
       return {
-        text: !isTunModeAvailable
-          ? t('home.components.proxyTun.status.tunModeServiceRequired')
-          : enable_tun_mode
-            ? t('home.components.proxyTun.status.tunModeEnabled')
-            : t('home.components.proxyTun.status.tunModeDisabled'),
+        text:
+          !isTunModeAvailable && verge?.clash_core !== 'clash-rs'
+            ? t('home.components.proxyTun.status.tunModeServiceRequired')
+            : enable_tun_mode
+              ? t('home.components.proxyTun.status.tunModeEnabled')
+              : t('home.components.proxyTun.status.tunModeDisabled'),
         tooltip: t('home.components.proxyTun.tooltips.tunMode'),
       }
     }
-  }, [activeTab, systemProxyIndicator, enable_tun_mode, isTunModeAvailable, t])
+  }, [
+    activeTab,
+    systemProxyIndicator,
+    enable_tun_mode,
+    isTunModeAvailable,
+    verge?.clash_core,
+    t,
+  ])
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', width: '100%' }}>

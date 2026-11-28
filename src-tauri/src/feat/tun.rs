@@ -23,15 +23,22 @@ static DISABLING_TUN: AtomicBool = AtomicBool::new(false);
 pub async fn reconcile_startup_tun_availability() {
     // Read fresh state after prior config writes complete.
     let _config_write = Config::lock_config_write().await;
-    let tun_enabled = Config::verge().await.data_arc().enable_tun_mode.unwrap_or(false);
-    if !RUN_STATE.state().startup_tun_should_be_disabled(tun_enabled) {
+    let verge = Config::verge().await.data_arc();
+    let state = RUN_STATE.state();
+    let tun_enabled = verge.enable_tun_mode.unwrap_or(false);
+    let disable = if verge.uses_clash_rs() {
+        tun_enabled && !state.clash_rs_tun_capable()
+    } else {
+        state.startup_tun_should_be_disabled(tun_enabled)
+    };
+    if !disable {
         return;
     }
 
     logging!(
         info,
         Type::Setup,
-        "Service is not installed; turning TUN mode off so the Core can start on Sidecar"
+        "Turning TUN mode off so the Core can start on Sidecar"
     );
     // Write the preference only: a patch would reach update_config_checked, which with no Core to
     // reload starts one ahead of the rest of startup, and rolls the write back if that fails.

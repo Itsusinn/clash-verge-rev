@@ -830,7 +830,9 @@ impl CoreManager {
         let verge = Config::verge().await;
         let runtime = Config::runtime().await;
         anyhow::ensure!(
-            clash_core.as_str() != IVerge::CLASH_RS || !verge.latest_arc().enable_tun_mode.unwrap_or(false),
+            clash_core.as_str() != IVerge::CLASH_RS
+                || !verge.latest_arc().enable_tun_mode.unwrap_or(false)
+                || crate::core::runstate::RUN_STATE.state().clash_rs_tun_capable(),
             "Turn off TUN mode before switching to ClashRS"
         );
         let transaction = clash_verge_draft::DraftTransaction::begin(vec![&verge, &runtime])?;
