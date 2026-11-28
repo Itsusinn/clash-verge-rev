@@ -25,7 +25,7 @@ case "$BUNDLE" in
     executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "${apps[0]}/Contents/Info.plist")
     core="$macos/clash-rs"
     [[ -x "$macos/$executable" && -x "$core" ]]
-    lipo -verify_arch arm64 "$core"
+    lipo "$core" -verify_arch arm64
     ;;
   deb)
     files=( "$bundle_dir"/*.deb )
