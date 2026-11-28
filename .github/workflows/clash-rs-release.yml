@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 env:
-  CLASH_RS_REV: 318212e4149af833d05afca94fc8528e939f3e54
+  CLASH_RS_REV: 6194900f31cb44e3544a576c4a649b1beec1ff4c
   VERSION: ${{ inputs.version }}
   CARGO_INCREMENTAL: 0
   HUSKY: 0
@@ -65,10 +65,23 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libclang-dev protobuf-compiler
       - name: Prepare Verge resources
         run: |
+          if [[ "$TARGET" == aarch64-pc-windows-msvc ]]; then
+            # tsrs ships a Windows x64 binary which runs under ARM64 emulation.
+            printf '\nsupportedArchitectures:\n  cpu: [current, x64]\n' >> pnpm-workspace.yaml
+          fi
           pnpm install --frozen-lockfile
+          if [[ "$TARGET" == aarch64-pc-windows-msvc ]]; then
+            node -p "'TSRS_BINARY=' + require('node:path').join(require.resolve('@tsrs/win32-x64/package.json', {paths: [require.resolve('tsrs')]}), '..', 'tsrs.exe')" >> "$GITHUB_ENV"
+          fi
           pnpm run prebuild "$TARGET"
           pnpm release-version "$VERSION"
+      - uses: actions/cache/restore@v5
+        id: core-cache
+        with:
+          key: clashrs-static-naive-v1-${{ matrix.target }}-${{ env.CLASH_RS_REV }}
+          path: src-tauri/sidecar/clash-rs-${{ matrix.target }}*
       - name: Compile compatible ClashRS
+        if: steps.core-cache.outputs.cache-hit != 'true'
         working-directory: .clashrs-build
         env:
           AWS_LC_SYS_PREBUILT_NASM: 1
@@ -85,10 +98,15 @@ jobs:
           suffix=""
           if [[ "$RUNNER_OS" == Windows ]]; then suffix=".exe"; fi
           install -m 755 "target/$TARGET/release/clash-rs$suffix" "../src-tauri/sidecar/clash-rs-$TARGET$suffix"
-          cp LICENSE ../src-tauri/resources/ClashRS-LICENSE.txt
           cargo +1.99.1 clean
+      - uses: actions/cache/save@v5
+        if: steps.core-cache.outputs.cache-hit != 'true'
+        with:
+          key: ${{ steps.core-cache.outputs.cache-primary-key }}
+          path: src-tauri/sidecar/clash-rs-${{ matrix.target }}*
       - name: Build installer with ClashRS
         run: |
+          cp .clashrs-build/LICENSE src-tauri/resources/ClashRS-LICENSE.txt
           node --input-type=module <<'JS'
           import fs from 'node:fs';
           const platform = {win32: 'windows', darwin: 'macos', linux: 'linux'}[process.platform];

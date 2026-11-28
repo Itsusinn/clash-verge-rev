@@ -36,8 +36,8 @@ env:
   RUST_BACKTRACE: short
   HUSKY: 0
 concurrency:
-  group: '${{ github.workflow }} - ${{ github.head_ref || github.ref }}'
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: '${{ github.workflow }} - ${{ inputs.clash_rs_version || github.head_ref || github.ref }}'
+  cancel-in-progress: ${{ inputs.clash_rs_version == '' && github.ref != 'refs/heads/main' }}
 
 jobs:
   clash-rs-release:
