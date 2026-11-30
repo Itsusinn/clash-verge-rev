@@ -74,7 +74,9 @@ Ubuntu-only system packages:
 sudo apt-get install -y libxslt1.1 libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 ```
 
-### Download the Mihomo Core Binary (Automatic)
+### Prepare the bundled cores
+
+Keep the `clash-rs` checkout alongside `clash-verge-rev`, or set `CLASH_RS_SOURCE_DIR` to its location. This branch uses ClashRS with service-mode path validation (commit `219e6d8a`). Prebuild downloads the two Mihomo binaries and builds ClashRS for the requested target. Windows builds enable `wintun-embed`. Install the Rust target before running prebuild for a different architecture.
 
 ```bash
 pnpm run prebuild
@@ -83,7 +85,7 @@ pnpm run prebuild --force  # Re-download and overwrite Mihomo core and service b
 
 ### Service Development
 
-The app consumes the published `clash_verge_service_ipc` crate from its git tag (see [`src-tauri/Cargo.toml`](src-tauri/Cargo.toml)). To work on the Service itself, clone [`clash-verge-service-ipc`](https://github.com/clash-verge-rev/clash-verge-service-ipc) alongside `clash-verge-rev`, check out the matching tag, and temporarily point the dependency at the local path before building.
+Keep the local `clash-verge-service-ipc` checkout at `3c1f16b` alongside `clash-verge-rev`. Cargo uses its IPC client and prebuild compiles the service and both installation helpers from the same source.
 
 ### Run the Development Server
 

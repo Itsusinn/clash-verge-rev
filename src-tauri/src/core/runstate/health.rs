@@ -177,6 +177,12 @@ mod tests {
     }
 
     #[test]
+    fn tun_is_available_to_a_standard_user_with_a_ready_service() {
+        assert!(state(ServiceHealth::Ready, false, false).tun_capable());
+        assert!(!state(ServiceHealth::NotInstalled, false, false).tun_capable());
+    }
+
+    #[test]
     fn a_service_that_is_merely_absent_needs_no_decision() {
         assert!(!state(ServiceHealth::NotInstalled, false, false).service_needs_attention());
         assert!(!state(ServiceHealth::Ready, false, false).service_needs_attention());

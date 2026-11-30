@@ -210,6 +210,7 @@ impl Config {
 
     pub(crate) async fn runtime_config_yaml() -> Result<std::sync::Arc<std::string::String>> {
         let runtime = Self::runtime().await;
+        let clash_rs = Self::verge().await.latest_arc().uses_clash_rs();
         AsyncHandler::spawn_blocking(move || {
             let runtime_lastest = runtime.latest_arc();
             let runtime_data = runtime.data_arc();
@@ -218,6 +219,9 @@ impl Config {
                 .as_ref()
                 .or_else(|| runtime_data.config.as_ref())
                 .ok_or_else(|| anyhow!("failed to generate runtime config, might need to restart application"))?;
+            if clash_rs {
+                validate_clash_rs_tun(config, crate::core::runstate::RUN_STATE.state().tun_capable())?;
+            }
             let mut hasher = std::collections::hash_map::DefaultHasher::new();
             std::hash::Hash::hash(config, &mut hasher);
             let key = std::hash::Hasher::finish(&hasher);
@@ -318,6 +322,19 @@ impl Config {
     }
 }
 
+fn validate_clash_rs_tun(config: &Mapping, tun_capable: bool) -> Result<()> {
+    anyhow::ensure!(
+        tun_capable
+            || config
+                .get("tun")
+                .and_then(|tun| tun.get("enable"))
+                .and_then(Value::as_bool)
+                != Some(true),
+        "ClashRS TUN requires a ready Service or an elevated Verge process"
+    );
+    Ok(())
+}
+
 fn sanitize_tunnels_proxy(config: &mut Mapping) {
     if !config
         .get("tunnels")
@@ -378,5 +395,39 @@ fn collect_names(config: &Mapping, list_key: &str, out: &mut HashSet<String>) {
         {
             out.insert(n.into());
         }
+    }
+}
+
+#[cfg(test)]
+mod clash_rs_tests {
+    use super::*;
+
+    #[test]
+    fn sanitizes_provider_only_tunnel_proxies_in_mapping_entries() -> Result<()> {
+        let mut config: Mapping = serde_yaml_ng::from_str(
+            "proxy-providers: {nodes: {type: file, path: nodes.yaml}}
+proxy-groups: [{name: Group-A, type: select, use: [nodes]}]
+tunnels:
+  - {network: [tcp], address: '127.0.0.1:8001', target: 'example.org:443', proxy: Node-A}
+  - {network: [tcp], address: '127.0.0.1:8002', target: 'example.org:443', proxy: Group-A}
+  - 'tcp,127.0.0.1:8003,example.org:443,Node-A'",
+        )?;
+
+        sanitize_tunnels_proxy(&mut config);
+
+        let tunnels = &config["tunnels"];
+        assert!(tunnels[0].get("proxy").is_none());
+        assert_eq!(tunnels[0]["target"].as_str(), Some("example.org:443"));
+        assert_eq!(tunnels[1]["proxy"].as_str(), Some("Group-A"));
+        assert_eq!(tunnels[2].as_str(), Some("tcp,127.0.0.1:8003,example.org:443,Node-A"));
+        Ok(())
+    }
+
+    #[test]
+    fn checks_tun_availability_before_serializing_the_profile() -> Result<()> {
+        validate_clash_rs_tun(&Mapping::new(), false)?;
+        let tun: Mapping = serde_yaml_ng::from_str("tun: {enable: true, auto-route: true}")?;
+        assert!(validate_clash_rs_tun(&tun, false).is_err());
+        validate_clash_rs_tun(&tun, true)
     }
 }

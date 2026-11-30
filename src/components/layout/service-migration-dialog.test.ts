@@ -44,6 +44,12 @@ beforeEach(() => {
     .mockReturnValueOnce([true, vi.fn()])
 })
 
+it('opens when the service requires attention', () => {
+  store.runState = { serviceNeedsAttention: true, mode: 'Sidecar' } as RunState
+  vi.mocked(useState).mockReset().mockReturnValue([false, vi.fn()])
+  expect(ServiceMigrationDialog().props.open).toBe(true)
+})
+
 it.each([
   { service: 'ready', mode: 'NotRunning' },
   { service: 'unknown', mode: 'NotRunning' },
