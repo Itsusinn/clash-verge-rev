@@ -67,6 +67,8 @@ const RESOURCES_DIR = path.join(cwd, 'src-tauri', 'resources')
 const SIDECAR_DIR = path.join(cwd, 'src-tauri', 'sidecar')
 // Linux service binaries are bundled as externalBin sidecars (see tauri.linux.conf.json)
 const SERVICE_DIR = platform === 'linux' ? SIDECAR_DIR : RESOURCES_DIR
+const CLASH_RS_RELEASE =
+  'https://api.github.com/repos/oxi-proxy/clash-rs/releases/tags/latest'
 
 // Version cache
 async function loadVersionCache() {
@@ -430,7 +432,7 @@ async function resolveSidecar(binInfo) {
 }
 
 async function resolveResource(binInfo) {
-  const { file, downloadURL, localPath, dir } = binInfo
+  const { file, downloadURL, localPath, dir, sha256 } = binInfo
   const baseDir = dir ?? RESOURCES_DIR
   const targetPath = path.join(baseDir, file)
 
@@ -440,12 +442,32 @@ async function resolveResource(binInfo) {
   }
 
   if (downloadURL) {
-    if (!FORCE && fs.existsSync(targetPath)) {
+    if (
+      !FORCE &&
+      (sha256
+        ? (await calculateFileHash(targetPath)) === sha256
+        : fs.existsSync(targetPath))
+    ) {
       log_success(`"${file}" already exists, skipping download`)
       return
     }
     await fsp.mkdir(baseDir, { recursive: true })
-    await downloadFile(downloadURL, targetPath)
+    if (sha256) {
+      const downloadDir = await fsp.mkdtemp(path.join(baseDir, '.download-'))
+      const downloaded = path.join(downloadDir, file)
+      try {
+        await downloadFile(downloadURL, downloaded)
+        if ((await calculateFileHash(downloaded)) !== sha256) {
+          throw new Error(`SHA256 mismatch for "${file}"`)
+        }
+        await fsp.rename(downloaded, targetPath)
+      } finally {
+        await fsp.rm(downloaded, { force: true })
+        await fsp.rmdir(downloadDir)
+      }
+    } else {
+      await downloadFile(downloadURL, targetPath)
+    }
     await updateHashCache(targetPath)
   }
 
@@ -669,45 +691,29 @@ async function resolveServiceBundle() {
 }
 
 async function resolveClashRs() {
-  const source = path.resolve(
-    cwd,
-    process.env.CLASH_RS_SOURCE_DIR || '../clash-rs',
-  )
-  const suffix = platform === 'win32' ? '.exe' : ''
-  const features = []
-  if (platform === 'win32') {
-    if (arch !== 'ia32') features.push('naive-static', 'naive-download')
+  const isWindows = platform === 'win32'
+  const name = `clash-rs-${SIDECAR_HOST}`
+  const asset = isWindows ? `${name}-static-crt.exe` : name
+  const file = isWindows ? `${name}.exe` : name
+  const response = await fetch(CLASH_RS_RELEASE)
+  if (!response.ok)
+    throw new Error(`Failed to fetch ${CLASH_RS_RELEASE}: ${response.status}`)
+  const { assets } = await response.json()
+
+  function releaseAsset(name) {
+    const entry = assets.find((item) => item.name === name)
+    if (!entry) throw new Error(`Missing ClashRS release asset: ${name}`)
+    const sha256 = entry.digest?.match(/^sha256:([a-f0-9]{64})$/)?.[1]
+    if (!sha256) throw new Error(`Missing SHA256 for ClashRS asset: ${name}`)
+    return { downloadURL: entry.browser_download_url, sha256 }
   }
-  const targetDir = JSON.parse(
-    execFileSync('cargo', ['metadata', '--format-version', '1', '--no-deps'], {
-      cwd: source,
-      encoding: 'utf8',
-    }),
-  ).target_directory
-  execFileSync(
-    'cargo',
-    [
-      'build',
-      '--locked',
-      '--release',
-      '--target',
-      SIDECAR_HOST,
-      '-p',
-      'clash-rs',
-      ...(features.length ? ['--features', features.join(',')] : []),
-    ],
-    { cwd: source, stdio: 'inherit' },
-  )
-  await fsp.mkdir(SIDECAR_DIR, { recursive: true })
-  await fsp.mkdir(RESOURCES_DIR, { recursive: true })
-  await fsp.copyFile(
-    path.join(targetDir, SIDECAR_HOST, 'release', `clash-rs${suffix}`),
-    path.join(SIDECAR_DIR, `clash-rs-${SIDECAR_HOST}${suffix}`),
-  )
-  await fsp.copyFile(
-    path.join(source, 'LICENSE'),
-    path.join(RESOURCES_DIR, 'ClashRS-LICENSE.txt'),
-  )
+
+  await resolveResource({ dir: SIDECAR_DIR, file, ...releaseAsset(asset) })
+  if (!isWindows) await fsp.chmod(path.join(SIDECAR_DIR, file), 0o755)
+  await resolveResource({
+    file: 'ClashRS-LICENSE.txt',
+    ...releaseAsset('LICENSE'),
+  })
 }
 
 /// The NSIS installer publishes the bundled cores into the service's approved directory and must
@@ -786,7 +792,7 @@ const tasks = [
     func: () => getLatestReleaseVersion().then(() => resolveSidecar(mihomo())),
     retry: 5,
   },
-  { name: 'clash-rs', func: resolveClashRs, retry: 1 },
+  { name: 'clash-rs', func: resolveClashRs, retry: 5 },
   { name: 'core_hashes', func: resolveCoreHashes, retry: 1, winOnly: true },
   { name: 'plugin', func: resolvePlugin, retry: 5, winOnly: true },
   { name: 'service', func: resolveServiceBundle, retry: 5 },
