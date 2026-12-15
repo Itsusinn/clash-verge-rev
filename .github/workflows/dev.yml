@@ -46,7 +46,7 @@ jobs:
             bundle: nsis
             id: windows
             input: run_windows
-          - os: macos-latest
+          - os: macos-26-intel
             target: aarch64-apple-darwin
             bundle: dmg
             id: macos-aarch64
@@ -139,7 +139,7 @@ jobs:
           args: --target ${{ matrix.target }} -b ${{ matrix.bundle }} --config src-tauri/tauri.deploytest.conf.json
 
       - name: Upload Artifacts (macOS)
-        if: matrix.os == 'macos-latest' && github.event.inputs[matrix.input] == 'true'
+        if: matrix.bundle == 'dmg' && github.event.inputs[matrix.input] == 'true'
         uses: actions/upload-artifact@v7
         with:
           archive: false
